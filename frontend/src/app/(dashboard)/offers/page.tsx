@@ -1,0 +1,7 @@
+import { ResourceList } from "@/components/shared/resource-list";
+import { resources } from "@/features/resources";
+import { t } from "@/lib/i18n";
+
+export default function Page() {
+  return <ResourceList title={t.nav.offers} resource={resources.offers} />;
+}

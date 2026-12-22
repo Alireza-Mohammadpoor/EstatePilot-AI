@@ -1,0 +1,125 @@
+name: estatepilot
+
+services:
+  db:
+    build: ./infra/postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-estatepilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-estatepilot}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      # -h 127.0.0.1: during first-time initialisation PostgreSQL only listens on its Unix socket,
+      # so a socket check would report "healthy" before other containers can connect.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  backend:
+    build: ./backend
+    environment: &backend-env
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-estatepilot}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-estatepilot}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env (>= 32 chars)}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-IRT}
+      FIRST_ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL:-}
+      FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-none}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TELEGRAM_WEBHOOK_URL: ${TELEGRAM_WEBHOOK_URL:-}
+      TELEGRAM_STAFF_CHAT_ID: ${TELEGRAM_STAFF_CHAT_ID:-}
+      N8N_BASE_URL: ${N8N_BASE_URL:-}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
+      N8N_INBOUND_TOKEN: ${N8N_INBOUND_TOKEN:-}
+      MEDIA_ROOT: /data/media
+      WATCHFILES_FORCE_POLLING: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    volumes:
+      - ./backend:/app
+      - media:/data/media
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    environment:
+      BACKEND_URL: http://backend:8000
+      # File-change events do not cross the Windows -> Linux bind mount; poll instead.
+      WATCHPACK_POLLING: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/robots.txt').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # Optional: long polling for local Telegram development (no public URL needed).
+  telegram-polling:
+    profiles: ["telegram-polling"]
+    build: ./backend
+    environment: *backend-env
+    depends_on:
+      backend:
+        condition: service_healthy   # tables exist once the backend has migrated
+    command: python -m scripts.telegram_polling
+    restart: on-failure:5
+    volumes:
+      - ./backend:/app
+      - media:/data/media
+
+  # Optional: workflow automation. Start with `docker compose --profile automation up`.
+  n8n:
+    profiles: ["automation"]
+    image: n8nio/n8n:${N8N_VERSION:-2.49.9}
+    environment:
+      # Empty value: n8n generates a key once and keeps it in the n8n_data volume.
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-}
+      # Local plain-HTTP access only (the port is bound to 127.0.0.1).
+      N8N_SECURE_COOKIE: "false"
+      GENERIC_TIMEZONE: Asia/Tehran
+      TZ: Asia/Tehran
+    volumes:
+      - n8n_data:/home/node/.n8n
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+
+volumes:
+  pgdata:
+  media:
+  n8n_data:

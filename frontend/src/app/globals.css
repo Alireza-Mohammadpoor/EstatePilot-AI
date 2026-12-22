@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Palette: ink sidebar, cool mist page, deep teal actions, saffron for "you are here". */
+@layer base {
+  :root {
+    --background: 200 22% 95%; --foreground: 204 40% 13%;
+    --card: 0 0% 100%; --card-foreground: 204 40% 13%;
+    --primary: 182 78% 24%; --primary-foreground: 0 0% 100%;
+    --secondary: 200 20% 90%; --secondary-foreground: 204 40% 13%;
+    --muted: 200 20% 92%; --muted-foreground: 205 15% 38%;
+    --accent: 41 75% 52%; --accent-foreground: 204 40% 13%;
+    --destructive: 9 59% 44%; --destructive-foreground: 0 0% 100%;
+    --sidebar: 204 40% 13%; --sidebar-foreground: 200 20% 86%;
+    --border: 200 16% 84%; --input: 200 16% 80%; --ring: 182 78% 28%; --radius: 0.5rem;
+  }
+  * { @apply border-border; }
+  body { @apply bg-background font-sans text-foreground antialiased; line-height: 1.7; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+}
