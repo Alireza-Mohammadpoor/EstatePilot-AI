@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "agentcore"
 version = "0.1.0"
-description = "Small, framework-independent core for guarded LLM agents."
+description = "Reusable application-independent core for guarded LLM agents."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["pydantic>=2.8,<3", "langgraph>=0.2,<2"]
@@ -22,7 +22,6 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
