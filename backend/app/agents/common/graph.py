@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from pydantic import BaseModel, Field, StrictStr, field_validator
 
 from app.integrations.llm.base import ChatMessage, LLMProvider
 
@@ -36,6 +37,27 @@ OUTPUT_RULES = (
 )
 
 
+class AgentOutput(BaseModel):
+    """The only shape of model reply that may be shown to a client. Extra keys are ignored."""
+
+    answer: StrictStr
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
+
+    @field_validator("answer")
+    @classmethod
+    def answer_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("answer is blank")
+        return value
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def confidence_not_boolean(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("confidence must be a number")
+        return value
+
+
 def build_graph(spec: AgentSpec, llm: LLMProvider, load_context: ContextLoader):
     async def gather(state: AgentState) -> AgentState:
         return {"context": await load_context(state["input"])}
@@ -49,10 +71,10 @@ def build_graph(spec: AgentSpec, llm: LLMProvider, load_context: ContextLoader):
             json_mode=True,
         )
         try:
-            data = json.loads(response.content)
-            answer, confidence = str(data["answer"]), float(data["confidence"])
-        except (ValueError, KeyError, TypeError):
-            answer, confidence = "", 0.0  # malformed output is never shown to a client
+            output = AgentOutput.model_validate(json.loads(response.content))
+            answer, confidence = output.answer, output.confidence
+        except ValueError:  # covers bad JSON and failed validation
+            answer, confidence = "", 0.0  # invalid output is never shown to a client
         return {"answer": answer, "confidence": confidence, "model": response.model}
 
     def guardrail(state: AgentState) -> str:

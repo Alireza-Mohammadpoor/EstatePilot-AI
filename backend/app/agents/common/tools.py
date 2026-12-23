@@ -22,6 +22,9 @@ class ToolArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+MIN_KNOWLEDGE_QUERY_LENGTH = 2
+
+
 class SearchPropertiesArgs(ToolArgs):
     listing_type: ListingType
     city: str | None = None
@@ -32,7 +35,7 @@ class SearchPropertiesArgs(ToolArgs):
 
 
 class SearchKnowledgeArgs(ToolArgs):
-    query: str = Field(min_length=2, max_length=500)
+    query: str = Field(min_length=MIN_KNOWLEDGE_QUERY_LENGTH, max_length=500)
 
 
 async def search_properties(session: AsyncSession, args: SearchPropertiesArgs) -> list[dict]:

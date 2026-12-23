@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.agents.common.graph import build_graph
-from app.agents.common.tools import call_tool
+from app.agents.common.tools import MIN_KNOWLEDGE_QUERY_LENGTH, call_tool
 from app.agents.registry import AGENTS
 from app.api.crud import audit, paginate
 from app.api.deps import SessionDep, require_permission
@@ -63,10 +63,11 @@ async def run_agent(
         raise HTTPException(503, str(exc)) from exc
 
     async def load_context(data: dict) -> list:
-        if "search_knowledge" not in spec.tools:
+        query = data["message"][:500]
+        if "search_knowledge" not in spec.tools or len(query) < MIN_KNOWLEDGE_QUERY_LENGTH:
             return []
         try:
-            return await call_tool(session, spec.tools, "search_knowledge", {"query": data["message"][:500]})
+            return await call_tool(session, spec.tools, "search_knowledge", {"query": query})
         except (ProviderNotConfigured, ProviderError):
             return []  # without context the guardrail routes to a human
 
