@@ -1,5 +1,6 @@
 import uuid
 
+from agentcore.errors import ProviderError, ProviderNotConfigured
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -9,7 +10,6 @@ from app.api.deps import SessionDep, require_permission
 from app.core.enums import DocumentSourceType, IndexStatus
 from app.core.schemas import Page, ReadModel
 from app.integrations.embeddings.base import get_embedding_provider
-from app.integrations.llm.base import ProviderError, ProviderNotConfigured
 from app.modules.knowledge_base.models import KnowledgeDocument
 from app.modules.users.models import User
 from app.rag.ingestion import content_hash, index_document

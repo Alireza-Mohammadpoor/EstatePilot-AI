@@ -3,11 +3,10 @@
 Each tool has a validated argument schema and returns a small JSON-safe result.
 """
 
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from agentcore.tools import Capability, Tool, ToolRegistry
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -66,20 +65,17 @@ async def search_knowledge(session: AsyncSession, args: SearchKnowledgeArgs) -> 
     return [{"title": c.title, "content": c.content, "similarity": round(c.similarity, 3)} for c in chunks]
 
 
-@dataclass(frozen=True)
-class Tool:
-    args: type[ToolArgs]
-    run: Callable[[AsyncSession, Any], Awaitable[Any]]
-
-
-TOOLS: dict[str, Tool] = {
-    "search_properties": Tool(SearchPropertiesArgs, search_properties),
-    "search_knowledge": Tool(SearchKnowledgeArgs, search_knowledge),
-}
+TOOLS = ToolRegistry()
+TOOLS.register(Tool(
+    "search_properties", "Search available properties.", SearchPropertiesArgs,
+    lambda args, session: search_properties(session, args), Capability.READ_ONLY,
+))
+TOOLS.register(Tool(
+    "search_knowledge", "Search the agency knowledge base.", SearchKnowledgeArgs,
+    lambda args, session: search_knowledge(session, args), Capability.READ_ONLY,
+    timeout=65,  # longer than the embedding request's own 60 s limit
+))
 
 
 async def call_tool(session: AsyncSession, allowed: tuple[str, ...], name: str, raw_args: dict) -> Any:
-    if name not in allowed or name not in TOOLS:
-        raise PermissionError(f"Tool not allowed: {name}")
-    tool = TOOLS[name]
-    return await tool.run(session, tool.args.model_validate(raw_args))
+    return await TOOLS.executor(allowed, session).call(name, raw_args)

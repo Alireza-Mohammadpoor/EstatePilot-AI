@@ -3,9 +3,9 @@
 from typing import Protocol
 
 import httpx
+from agentcore.errors import ProviderError, ProviderNotConfigured
 
 from app.core.config import get_settings
-from app.integrations.llm.base import ProviderError, ProviderNotConfigured
 
 
 class EmbeddingProvider(Protocol):

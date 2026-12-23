@@ -5,8 +5,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
-from pydantic import BaseModel, Field, StrictStr, field_validator
 
+from agentcore.guardrails import AgentOutput, EscalationReason, escalation_reason, parse_output
 from agentcore.llm import ChatMessage, LLMProvider
 from agentcore.spec import AgentSpec
 
@@ -20,27 +20,10 @@ class AgentState(TypedDict, total=False):
     confidence: float
     needs_human: bool
     model: str
-
-
-class AgentOutput(BaseModel):
-    """The only shape of model reply that may be shown to a client. Extra keys are ignored."""
-
-    answer: StrictStr
-    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
-
-    @field_validator("answer")
-    @classmethod
-    def answer_not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("answer is blank")
-        return value
-
-    @field_validator("confidence", mode="before")
-    @classmethod
-    def confidence_not_boolean(cls, value: Any) -> Any:
-        if isinstance(value, bool):
-            raise ValueError("confidence must be a number")
-        return value
+    output: AgentOutput | None
+    escalation_reason: EscalationReason | None
+    tokens_in: int | None
+    tokens_out: int | None
 
 
 def build_graph(spec: AgentSpec, llm: LLMProvider, load_context: ContextLoader):
@@ -55,16 +38,20 @@ def build_graph(spec: AgentSpec, llm: LLMProvider, load_context: ContextLoader):
             [ChatMessage("system", f"{spec.instructions}\n{spec.output_rules}"), ChatMessage("user", payload)],
             json_mode=True,
         )
-        try:
-            output = AgentOutput.model_validate(json.loads(response.content))
-            answer, confidence = output.answer, output.confidence
-        except ValueError:  # covers bad JSON and failed validation
-            answer, confidence = "", 0.0  # invalid output is never shown to a client
-        return {"answer": answer, "confidence": confidence, "model": response.model}
+        output = parse_output(response.content, spec.output_model)
+        return {
+            "output": output,
+            # Invalid output is never shown to a client.
+            "answer": output.answer if output else "",
+            "confidence": output.confidence if output else 0.0,
+            "escalation_reason": escalation_reason(output, spec.min_confidence),
+            "model": response.model,
+            "tokens_in": response.tokens_in,
+            "tokens_out": response.tokens_out,
+        }
 
     def guardrail(state: AgentState) -> str:
-        ok = state.get("answer") and state.get("confidence", 0) >= spec.min_confidence
-        return "respond" if ok else "ask_human"
+        return "ask_human" if state["escalation_reason"] else "respond"
 
     async def respond(_: AgentState) -> AgentState:
         return {"needs_human": False}

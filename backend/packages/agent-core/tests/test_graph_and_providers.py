@@ -15,8 +15,8 @@ SPEC = AgentSpec(name="demo", instructions="Help.")
 
 def test_runner_builds_the_prompt_from_the_spec():
     llm = FakeLLM()
-    state = asyncio.run(AgentRunner(llm).run(SPEC, {"message": "q"}))
-    assert state["answer"] == "ok" and state["needs_human"] is False
+    result = asyncio.run(AgentRunner(llm).run(SPEC, {"message": "q"}))
+    assert result.answer == "ok" and result.needs_human is False
     assert llm.calls[0][0] == ChatMessage("system", f"Help.\n{DEFAULT_OUTPUT_RULES}")
 
 

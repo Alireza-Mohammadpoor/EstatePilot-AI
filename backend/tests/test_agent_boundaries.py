@@ -15,7 +15,7 @@ REEXPORTS = {
     },
     "app.integrations.llm.openai_compatible": {"OpenAICompatibleLLM": "agentcore.providers.openai_compatible"},
     "app.agents.common.graph": {
-        "AgentOutput": "agentcore.graph",
+        "AgentOutput": "agentcore.guardrails",
         "AgentState": "agentcore.graph",
         "build_graph": "agentcore.graph",
         "AgentSpec": "agentcore.spec",

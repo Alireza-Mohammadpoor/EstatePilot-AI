@@ -3,12 +3,15 @@
 import uuid
 from datetime import UTC, datetime
 
+from agentcore.context import RunContext
+from agentcore.errors import ProviderError, ProviderNotConfigured
+from agentcore.events import LoggingObserver
+from agentcore.runner import AgentRunner
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.agents.common.graph import build_graph
-from app.agents.common.tools import MIN_KNOWLEDGE_QUERY_LENGTH, call_tool
+from app.agents.common.tools import MIN_KNOWLEDGE_QUERY_LENGTH, TOOLS
 from app.agents.registry import AGENTS
 from app.api.crud import audit, paginate
 from app.api.deps import SessionDep, require_permission
@@ -19,7 +22,6 @@ from app.core.enums import (
     PendingQuestionStatus,
 )
 from app.core.schemas import Page, ReadModel
-from app.integrations.llm.base import ProviderError, ProviderNotConfigured
 from app.integrations.llm.factory import get_llm_provider
 from app.modules.ai.models import AgentRun, PendingQuestion
 from app.modules.knowledge_base.models import KnowledgeDocument
@@ -62,20 +64,23 @@ async def run_agent(
     except ProviderNotConfigured as exc:
         raise HTTPException(503, str(exc)) from exc
 
-    async def load_context(data: dict) -> list:
-        query = data["message"][:500]
+    async def load_context(context: RunContext) -> list:
+        query = context.input["message"][:500]
         if "search_knowledge" not in spec.tools or len(query) < MIN_KNOWLEDGE_QUERY_LENGTH:
             return []
         try:
-            return await call_tool(session, spec.tools, "search_knowledge", {"query": query})
+            return await context.tools.call("search_knowledge", {"query": query})
         except (ProviderNotConfigured, ProviderError):
             return []  # without context the guardrail routes to a human
 
     run = AgentRun(agent_name=agent_name, triggered_by_id=user.id, input=payload.model_dump())
     session.add(run)
     await session.flush()
+    runner = AgentRunner(llm, registry=TOOLS, observer=LoggingObserver())
     try:
-        state = await build_graph(spec, llm, load_context).ainvoke({"input": payload.model_dump()})
+        result = await runner.run(
+            spec, payload.model_dump(), load_context=load_context, deps=session, run_id=str(run.id)
+        )
     except ProviderNotConfigured as exc:
         raise HTTPException(503, str(exc)) from exc
     except ProviderError as exc:
@@ -83,16 +88,16 @@ async def run_agent(
         await session.commit()  # keep the failure record
         raise HTTPException(502, "AI provider request failed") from exc
 
-    run.finished_at, run.model = datetime.now(UTC), state.get("model")
-    run.output = {"answer": state.get("answer"), "confidence": state.get("confidence")}
-    if state["needs_human"]:
+    run.finished_at, run.model = datetime.now(UTC), result.model
+    run.output = {"answer": result.draft_answer, "confidence": result.confidence}
+    if result.needs_human:
         run.status = AgentRunStatus.AWAITING_HUMAN
         question = PendingQuestion(question=payload.message, agent_run_id=run.id)
         session.add(question)
         await session.flush()
         return RunResult(run_id=run.id, status=run.status, pending_question_id=question.id)
     run.status = AgentRunStatus.SUCCEEDED
-    return RunResult(run_id=run.id, status=run.status, answer=state["answer"])
+    return RunResult(run_id=run.id, status=run.status, answer=result.answer)
 
 
 @router.get("/pending-questions", response_model=Page[QuestionRead])

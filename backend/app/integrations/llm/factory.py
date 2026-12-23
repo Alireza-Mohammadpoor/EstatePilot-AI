@@ -1,6 +1,8 @@
+from agentcore.errors import ProviderNotConfigured
+from agentcore.llm import LLMProvider, UnconfiguredLLM
+from agentcore.providers.openai_compatible import OpenAICompatibleLLM
+
 from app.core.config import get_settings
-from app.integrations.llm.base import LLMProvider, ProviderNotConfigured, UnconfiguredLLM
-from app.integrations.llm.openai_compatible import OpenAICompatibleLLM
 
 
 def get_llm_provider() -> LLMProvider:

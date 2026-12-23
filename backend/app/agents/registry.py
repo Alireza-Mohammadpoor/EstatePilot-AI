@@ -1,4 +1,5 @@
-from app.agents.common.graph import AgentSpec
+from agentcore.spec import AgentSpec
+
 from app.agents.customer_support.agent import SPEC as CUSTOMER_SUPPORT
 from app.agents.follow_up.agent import SPEC as FOLLOW_UP
 from app.agents.lead_qualification.agent import SPEC as LEAD_QUALIFICATION
