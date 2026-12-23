@@ -5,6 +5,7 @@ WORKDIR /app
 
 # constraints.txt pins the tested versions so rebuilds stay reproducible.
 COPY requirements.txt constraints.txt ./
+COPY packages ./packages
 RUN pip install --no-cache-dir -r requirements.txt -c constraints.txt
 
 COPY . .
