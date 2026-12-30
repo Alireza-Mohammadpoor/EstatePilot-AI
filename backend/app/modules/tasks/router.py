@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import AwareDatetime, BaseModel, Field
 
+from app.api.access import require_access
 from app.api.crud import make_crud_router
 from app.api.deps import SessionDep, require_permission
 from app.core.enums import ReminderChannel, ReminderStatus, TaskPriority, TaskStatus
@@ -54,6 +55,8 @@ reminders_router = APIRouter()
 async def create_reminder(
     payload: ReminderCreate, session: SessionDep, user: User = Depends(require_permission("tasks:write"))
 ):
+    if payload.task_id is not None:
+        await require_access(session, user, Task, payload.task_id)
     reminder = Reminder(**payload.model_dump(), user_id=user.id)
     session.add(reminder)
     await session.flush()

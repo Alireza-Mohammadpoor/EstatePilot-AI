@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
+from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from app.api.crud import make_crud_router
@@ -39,8 +40,15 @@ class OfferRead(OfferBase, ReadModel):
     created_by_id: UUID | None
 
 
+def _not_own_parent(obj, data: dict, _user) -> dict:
+    if data.get("parent_offer_id") == obj.id:
+        raise HTTPException(422, "An offer cannot counter itself")
+    return data
+
+
 router = make_crud_router(
     model=Offer, resource="offers", read_schema=OfferRead, create_schema=OfferCreate,
     update_schema=partial(OfferBase, "OfferUpdate"), filter_fields=("status",),
-    scope_field="created_by_id", before_create=lambda data, user: {**data, "created_by_id": user.id},
+    scope_field="created_by_id", author_owned=True, before_create=lambda data, user: {**data, "created_by_id": user.id},
+    before_update=_not_own_parent,
 )

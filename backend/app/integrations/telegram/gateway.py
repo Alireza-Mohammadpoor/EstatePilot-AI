@@ -33,10 +33,10 @@ class TelegramGateway:
             raise TelegramNotConfigured("TELEGRAM_BOT_TOKEN is not set")
         return self.bot
 
-    async def send_text(self, chat_id: int, html_text: str) -> int:
+    async def send_text(self, chat_id: int, html_text: str, reply_markup=None) -> int:
         bot = self._require()
         try:
-            return (await bot.send_message(chat_id, html_text)).message_id
+            return (await bot.send_message(chat_id, html_text, reply_markup=reply_markup)).message_id
         except TelegramForbiddenError as exc:
             raise TelegramUnreachable("Recipient blocked the bot") from exc
         except TelegramAPIError as exc:

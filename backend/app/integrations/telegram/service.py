@@ -1,14 +1,16 @@
 """Outgoing messaging, property sharing, staff notifications and escalation."""
 
 import html
+import logging
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
 from aiogram.types import FSInputFile
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.enums import (
     ContentType,
     ConversationStatus,
@@ -20,12 +22,15 @@ from app.core.enums import (
 )
 from app.integrations.storage.local import LocalStorage
 from app.integrations.telegram.gateway import TelegramGateway, TelegramUnreachable
+from app.modules.assistant.models import StaffMessage
 from app.modules.clients.models import Client
 from app.modules.conversations.models import Conversation
 from app.modules.messages.models import Message
 from app.modules.notifications.models import Notification
 from app.modules.properties.models import Property, PropertyMedia
 from app.modules.users.models import Role, User
+
+logger = logging.getLogger(__name__)
 
 
 def ensure_reachable(client: Client) -> int:
@@ -67,7 +72,8 @@ def _money(value: Decimal) -> str:
 
 def property_card(prop: Property) -> str:
     """Persian summary built only from structured database facts."""
-    unit = "تومان" if prop.currency == "IRT" else "ریال"
+    unit = {"IRT": "تومان", "IRR": "ریال", "USD": "دلار", "AED": "درهم", "EUR": "یورو"}.get(prop.currency)
+    unit = unit or html.escape(prop.currency)
     lines = [f"<b>{html.escape(prop.title[:200])}</b>", f"کد ملک: {html.escape(prop.code)}"]
     place = "، ".join(filter(None, [prop.city, prop.district]))
     lines.append(f"موقعیت: {html.escape(place)}")
@@ -117,26 +123,53 @@ async def notify_user(
     session.add(notification)
     if gateway.bot is not None and user.telegram_chat_id:
         try:
-            await gateway.send_text(user.telegram_chat_id, html.escape(f"{title}\n{body or ''}".strip()))
+            message_id = await gateway.send_text(user.telegram_chat_id, html.escape(f"{title}\n{body or ''}".strip()))
             notification.delivered_telegram_at = datetime.now(UTC)
+            if entity_type == "conversation":  # so that replying to this message reaches the customer
+                session.add(StaffMessage(chat_id=user.telegram_chat_id, message_id=message_id,
+                                         conversation_id=entity_id))
         except TelegramUnreachable:
             pass  # the in-app notification remains
     return notification
 
 
-async def escalate(
-    session: AsyncSession, gateway: TelegramGateway, conversation: Conversation, reason: str
+async def alert_staff(
+    session: AsyncSession, gateway: TelegramGateway, conversation: Conversation, body: str, *,
+    title: str = "گفتگوی نیازمند پیگیری",
 ) -> None:
-    conversation.status = ConversationStatus.ESCALATED
-    conversation.ai_enabled = False
+    """Notify the assigned employee (or managers and admins) and the configured Telegram manager.
+
+    Does not change who is answering the conversation: use `escalate` for that.
+    """
     if conversation.assigned_user_id:
         recipients = [await session.get(User, conversation.assigned_user_id)]
     else:
         recipients = list(await session.scalars(
-            select(User).join(User.roles).where(Role.name == "manager", User.is_active)
+            select(User).where(or_(User.is_superuser, User.roles.any(Role.name == "manager")), User.is_active)
         ))
+    body = f"{body}\nبرای پاسخ به مشتری، روی همین پیام Reply بزنید."[:3800]
+    notified: set[int] = set()
     for user in filter(None, recipients):
         await notify_user(
-            session, gateway, user, type=NotificationType.ESCALATION, title="گفتگوی نیازمند پیگیری",
-            body=reason, entity_type="conversation", entity_id=conversation.id,
+            session, gateway, user, type=NotificationType.ESCALATION, title=title,
+            body=body, entity_type="conversation", entity_id=conversation.id,
         )
+        notified.add(user.telegram_chat_id)
+    manager_id = get_settings().manager_telegram_id
+    if manager_id is None or manager_id in notified or gateway.bot is None:
+        return
+    try:
+        message_id = await gateway.send_text(manager_id, html.escape(f"{title}\n{body}"))
+    except TelegramUnreachable as exc:
+        logger.warning("Manager was not notified about conversation %s: %s", conversation.id, exc)
+        return
+    session.add(StaffMessage(chat_id=manager_id, message_id=message_id, conversation_id=conversation.id))
+
+
+async def escalate(
+    session: AsyncSession, gateway: TelegramGateway, conversation: Conversation, reason: str
+) -> None:
+    """Hand the conversation to a person: the assistant stays silent until staff releases it."""
+    conversation.status = ConversationStatus.ESCALATED
+    conversation.ai_enabled = False
+    await alert_staff(session, gateway, conversation, reason)

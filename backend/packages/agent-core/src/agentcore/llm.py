@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
 from agentcore.errors import ProviderNotConfigured
 
@@ -28,5 +28,5 @@ class UnconfiguredLLM:
     def __init__(self, message: str = "No LLM provider configured"):
         self._message = message
 
-    async def generate(self, messages: list[ChatMessage], *, json_mode: bool = False) -> Any:
+    async def generate(self, messages: list[ChatMessage], *, json_mode: bool = False) -> LLMResponse:
         raise ProviderNotConfigured(self._message)

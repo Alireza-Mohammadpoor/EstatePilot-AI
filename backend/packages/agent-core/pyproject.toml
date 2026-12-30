@@ -4,15 +4,27 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentcore"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reusable application-independent core for guarded LLM agents."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.8,<3", "langgraph>=0.2,<2"]
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Alireza MohammadPoor" }]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+dependencies = ["pydantic>=2.8,<3", "langgraph>=1.0.10,<2"]
 
 [project.optional-dependencies]
 openai = ["httpx>=0.27,<1"]
-dev = ["pytest>=8,<9", "ruff>=0.5", "httpx>=0.27,<1"]
+dev = ["pytest>=9.0.3,<10", "ruff>=0.5,<1", "httpx>=0.27,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agentcore"]
@@ -22,7 +34,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
+src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["UP045", "UP046"]

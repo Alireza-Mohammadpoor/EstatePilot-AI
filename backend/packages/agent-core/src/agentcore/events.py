@@ -16,6 +16,7 @@ class AgentEvent:
     status: str | None = None
     duration_ms: int | None = None
     error: str | None = None  # exception class name, never its message
+    reason: str | None = None  # why a finished run needs a person
 
 
 class Observer(Protocol):

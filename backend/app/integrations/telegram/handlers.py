@@ -1,15 +1,15 @@
-"""aiogram handlers (private chats only)."""
+"""aiogram handlers (private chats only). Staff are recognised by numeric Telegram id, nothing else."""
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.enums import ChatType
-from aiogram.filters import CommandStart
-from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKeyboardRemove
+from aiogram.filters import Command, CommandStart
+from aiogram.types import CallbackQuery, Message
 
 from app.core.enums import ContentType
-from app.db.session import get_session_factory
+from app.integrations.telegram.dedupe import process_once
 from app.integrations.telegram.gateway import TelegramGateway
-from app.integrations.telegram.inbound import IncomingMessage, record_incoming
-from app.integrations.telegram.service import escalate
+from app.integrations.telegram.inbound import IncomingMessage
+from app.modules.assistant import presenter, service, staff
 
 
 def _incoming(message: Message) -> IncomingMessage:
@@ -30,43 +30,68 @@ def _incoming(message: Message) -> IncomingMessage:
     )
 
 
-async def _store(message: Message, bot: Bot) -> None:
-    async with get_session_factory()() as session:
-        result = await record_incoming(session, _incoming(message))
-        if not result.duplicate and not message.contact:
-            # AI auto-reply is not wired yet, so every conversation that needs an answer goes to staff.
-            await escalate(session, TelegramGateway(bot), result.conversation, "پیام جدید در تلگرام")
-        await session.commit()
-
-
 async def on_start(message: Message, bot: Bot) -> None:
-    await _store(message, bot)
-    keyboard = ReplyKeyboardMarkup(
-        keyboard=[[KeyboardButton(text="ارسال شماره تماس", request_contact=True)]],
-        resize_keyboard=True, one_time_keyboard=True,
-    )
-    await message.answer(
-        "سلام! به مشاور املاک خوش آمدید. برای پیگیری بهتر می‌توانید شماره تماس خود را ارسال کنید.",
-        reply_markup=keyboard,
-    )
+    await service.handle_customer(bot, _incoming(message), "start")
 
 
-async def on_contact(message: Message, bot: Bot) -> None:
-    await _store(message, bot)
-    await message.answer("شماره شما ثبت شد. همکاران ما پیگیری می‌کنند.", reply_markup=ReplyKeyboardRemove())
+async def on_help(message: Message, bot: Bot) -> None:
+    await service.handle_customer(bot, _incoming(message), "help")
+
+
+async def on_cancel(message: Message, bot: Bot) -> None:
+    await service.handle_customer(bot, _incoming(message), "cancel")
 
 
 async def on_message(message: Message, bot: Bot) -> None:
-    await _store(message, bot)
-    await message.answer("پیام شما دریافت شد. همکاران ما به‌زودی پاسخ می‌دهند.")
+    await service.handle_customer(bot, _incoming(message))
+
+
+async def on_show_more(callback: CallbackQuery, bot: Bot) -> None:
+    if callback.message is None:
+        await callback.answer(presenter.STALE_BUTTON, show_alert=True)
+        return
+    alert = await service.show_more(
+        bot, chat_id=callback.message.chat.id, user_id=callback.from_user.id, data=callback.data or ""
+    )
+    await callback.answer(alert, show_alert=bool(alert))
+
+
+async def on_id(message: Message) -> None:
+    """Lets the office manager find the number to put in MANAGER_TELEGRAM_ID."""
+    await message.answer(f"Telegram ID: {message.from_user.id}")
+
+
+async def on_staff_message(message: Message, bot: Bot) -> None:
+    replies = await staff.handle(
+        TelegramGateway(bot), telegram_id=message.from_user.id, text=message.text,
+        reply_to_id=message.reply_to_message.message_id if message.reply_to_message else None,
+    )
+    for text in replies:
+        await message.answer(text, parse_mode=None)
+
+
+async def _is_staff(message: Message) -> bool:
+    return message.from_user is not None and await staff.is_staff(message.from_user.id)
 
 
 def build_dispatcher() -> Dispatcher:
-    router = Router(name="clients")
-    router.message.filter(F.chat.type == ChatType.PRIVATE)
-    router.message.register(on_start, CommandStart())
-    router.message.register(on_contact, F.contact)
-    router.message.register(on_message)
+    common = Router(name="common")
+    common.message.filter(F.chat.type == ChatType.PRIVATE)
+    common.message.register(on_id, Command("id"))
+
+    staff_router = Router(name="staff")
+    staff_router.message.filter(F.chat.type == ChatType.PRIVATE, _is_staff)
+    staff_router.message.register(on_staff_message)
+
+    clients = Router(name="clients")
+    clients.message.filter(F.chat.type == ChatType.PRIVATE)
+    clients.message.register(on_start, CommandStart())
+    clients.message.register(on_help, Command("help"))
+    clients.message.register(on_cancel, Command("cancel"))
+    clients.message.register(on_message)
+    clients.callback_query.register(on_show_more, F.data.startswith("more:"))
+
     dispatcher = Dispatcher()
-    dispatcher.include_router(router)
+    dispatcher.update.outer_middleware(process_once)
+    dispatcher.include_routers(common, staff_router, clients)
     return dispatcher

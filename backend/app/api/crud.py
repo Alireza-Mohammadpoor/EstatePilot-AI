@@ -14,9 +14,12 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.access import LINKS, authorize_links, within_own_clients
 from app.api.deps import SessionDep, require_permission
 from app.core.schemas import Page
 from app.modules.audit.models import AuditLog
+from app.modules.clients.models import Client
+from app.modules.offers.models import Offer
 from app.modules.users.models import User
 
 
@@ -50,11 +53,16 @@ def make_crud_router(
     filter_fields: Sequence[str] = (),
     search_fields: Sequence[str] = (),
     scope_field: str | None = None,
+    author_owned: bool = False,
     before_create: Callable[[dict, User], dict] | None = None,
     before_update: Callable[[Any, dict, User], dict] | None = None,
     delete: bool = False,
 ) -> APIRouter:
-    """`scope_field`: users without `<resource>:read_all` only see rows where it equals their id."""
+    """`scope_field`: users without `<resource>:read_all` only see rows where it equals their id.
+
+    `author_owned`: `scope_field` records who wrote the row rather than an assignment, so it only counts
+    while the user can still access the customer behind the row.
+    """
     router = APIRouter()
     reader = require_permission(f"{resource}:read")
     writer = require_permission(f"{resource}:write")
@@ -62,10 +70,17 @@ def make_crud_router(
     def scoped(query, user: User):
         if scope_field and not user.has_permission(f"{resource}:read_all"):
             query = query.where(getattr(model, scope_field) == user.id)
+            if author_owned and not user.has_permission("clients:read_all"):
+                query = query.where(*within_own_clients(model, user))
         return query
 
-    async def get_or_404(session: AsyncSession, item_id: uuid.UUID, user: User):
-        obj = await session.scalar(scoped(select(model).where(model.id == item_id), user))
+    async def get_or_404(session: AsyncSession, item_id: uuid.UUID, user: User, *, lock: bool = False):
+        query = scoped(select(model).where(model.id == item_id), user)
+        obj = await session.scalar(query.with_for_update() if lock else query)
+        if lock and author_owned and getattr(obj, "client_id", None):
+            # Access depends on the customer's owner: hold that row too, then check again.
+            await session.execute(select(Client.id).where(Client.id == obj.client_id).with_for_update(read=True))
+            obj = await session.scalar(query)
         if obj is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
         return obj
@@ -99,6 +114,7 @@ def make_crud_router(
             data[scope_field] = user.id
         if before_create:
             data = before_create(data, user)
+        await authorize_links(session, user, data, same_property=model is Offer)
         obj = model(**data)
         session.add(obj)
         await flush_or_409(session)
@@ -114,12 +130,18 @@ def make_crud_router(
     async def update_item(
         item_id: uuid.UUID, payload: update_schema, session: SessionDep, user: User = Depends(writer)
     ):
-        obj = await get_or_404(session, item_id, user)
+        obj = await get_or_404(session, item_id, user, lock=True)
         data = payload.model_dump(exclude_unset=True)
         if scope_field and not user.has_permission(f"{resource}:read_all"):
             data.pop(scope_field, None)  # reassignment requires read_all
         if before_update:
             data = before_update(obj, data, user)
+        links = {name: getattr(obj, name) for name in LINKS if hasattr(obj, name)}
+        if any(name in data and data[name] != value for name, value in links.items()):
+            # Moving a record needs access to where it is now as well as where it is going.
+            await authorize_links(session, user, links, check_consistency=False)
+            current = {column.key: getattr(obj, column.key) for column in model.__mapper__.column_attrs}
+            await authorize_links(session, user, {**current, **data}, same_property=model is Offer)
         for key, value in data.items():
             setattr(obj, key, value)
         await flush_or_409(session)
@@ -133,7 +155,7 @@ def make_crud_router(
             item_id: uuid.UUID, session: SessionDep,
             user: User = Depends(require_permission(f"{resource}:delete")),
         ):
-            obj = await get_or_404(session, item_id, user)
+            obj = await get_or_404(session, item_id, user, lock=True)
             audit(session, user, "delete", obj)
             await session.delete(obj)
             await flush_or_409(session)

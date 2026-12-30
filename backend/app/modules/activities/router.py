@@ -35,5 +35,5 @@ class ActivityRead(ActivityBase, ReadModel):
 router = make_crud_router(
     model=Activity, resource="activities", read_schema=ActivityRead, create_schema=ActivityCreate,
     update_schema=partial(ActivityBase, "ActivityUpdate"), filter_fields=("type", "client_id", "lead_id"),
-    scope_field="user_id", before_create=lambda data, user: {**data, "user_id": user.id},
+    scope_field="user_id", author_owned=True, before_create=lambda data, user: {**data, "user_id": user.id},
 )

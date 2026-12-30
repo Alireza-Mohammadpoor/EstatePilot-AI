@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.enums import ListingType, PropertyStatus
 from app.integrations.embeddings.base import get_embedding_provider
 from app.modules.properties.models import Property
+from app.rag.context import Audience, current_audience, knowledge_audience, record_sources
 from app.rag.retrieval import retrieve
 
 
@@ -61,7 +62,10 @@ async def search_properties(session: AsyncSession, args: SearchPropertiesArgs) -
 
 
 async def search_knowledge(session: AsyncSession, args: SearchKnowledgeArgs) -> list[dict]:
-    chunks = await retrieve(session, get_embedding_provider(), args.query)
+    # Customer-safe unless trusted server code has widened the audience.
+    with knowledge_audience(current_audience(Audience.CUSTOMER)):
+        chunks = await retrieve(session, get_embedding_provider(), args.query)
+    record_sources(chunks)
     return [{"title": c.title, "content": c.content, "similarity": round(c.similarity, 3)} for c in chunks]
 
 

@@ -1,8 +1,9 @@
-"""Imports every model so Base.metadata is complete (used by Alembic and tests)."""
+﻿"""Imports every model so Base.metadata is complete (used by Alembic and tests)."""
 
 from app.db.base import Base
 from app.modules.activities import models as _activities  # noqa: F401
 from app.modules.ai import models as _ai  # noqa: F401
+from app.modules.assistant import models as _assistant  # noqa: F401
 from app.modules.audit import models as _audit  # noqa: F401
 from app.modules.clients import models as _clients  # noqa: F401
 from app.modules.conversations import models as _conversations  # noqa: F401

@@ -1,0 +1,19 @@
+services:
+  test:
+    image: python:${PYTHON_VERSION:-3.12}-slim
+    volumes:
+      - ./:/src:ro
+    environment:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    # Work on a copy so nothing is written into the checkout.
+    command:
+      - sh
+      - -ec
+      - |
+        mkdir /tmp/work
+        tar -C /src --exclude=.git --exclude=.venv --exclude=venv -cf - . | tar -C /tmp/work -xf -
+        cd /tmp/work
+        python -m pip install -q -e ".[dev,openai]"
+        python -m pytest -q
+        ruff check .
+        ruff format --check .

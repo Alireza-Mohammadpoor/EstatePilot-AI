@@ -27,7 +27,7 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, list[str]] = {
     "admin": ALL_PERMISSIONS,
     "manager": [p for p in ALL_PERMISSIONS if p not in {"users:manage", "settings:manage"}],
     "agent": sorted(
-        [f"{r}:read" for r in BUSINESS_RESOURCES]
+        [f"{r}:read" for r in BUSINESS_RESOURCES if r != "knowledge"]
         + [f"{r}:write" for r in _AGENT_WRITE]
         + ["users:read"]
     ),

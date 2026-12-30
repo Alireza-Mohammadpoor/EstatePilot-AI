@@ -29,9 +29,7 @@ def test_unusable_replies_are_rejected(content):
     assert parse_output(content) is None
 
 
-@pytest.mark.parametrize(
-    "confidence,reason", [(0.6, None), (0.59, EscalationReason.LOW_CONFIDENCE), (1, None)]
-)
+@pytest.mark.parametrize("confidence,reason", [(0.6, None), (0.59, EscalationReason.LOW_CONFIDENCE), (1, None)])
 def test_threshold(confidence, reason):
     assert escalation_reason(parse_output(reply(confidence)), 0.6) == reason
 

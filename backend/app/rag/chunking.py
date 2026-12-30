@@ -2,7 +2,7 @@
 
 import re
 
-from app.utils.text import normalize_persian
+from app.rag.normalization import normalize_text
 
 _SENTENCE_END = re.compile(r"(?<=[.!?؟؛])\s+|\n{2,}")
 
@@ -11,7 +11,7 @@ def chunk_text(text: str, max_chars: int = 900, overlap: int = 120) -> list[str]
     if max_chars <= 0 or not 0 <= overlap < max_chars // 2:
         raise ValueError("Require max_chars > 0 and 0 <= overlap < max_chars / 2")
     pieces: list[str] = []
-    for sentence in _SENTENCE_END.split(normalize_persian(text)):
+    for sentence in _SENTENCE_END.split(normalize_text(text)):
         sentence = sentence.strip()
         while len(sentence) > max_chars:  # hard-split very long sentences at a space
             cut = sentence.rfind(" ", 0, max_chars)

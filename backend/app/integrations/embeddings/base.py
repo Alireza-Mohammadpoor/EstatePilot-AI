@@ -4,6 +4,7 @@ from typing import Protocol
 
 import httpx
 from agentcore.errors import ProviderError, ProviderNotConfigured
+from agentcore.retry import RetryPolicy, with_retry
 
 from app.core.config import get_settings
 
@@ -14,6 +15,10 @@ class EmbeddingProvider(Protocol):
     async def embed(self, texts: list[str]) -> list[list[float]]: ...
 
 
+# Two attempts must finish inside the search_knowledge tool timeout (65 s).
+_RETRY = RetryPolicy(max_attempts=2, attempt_timeout=30)
+
+
 class OpenAICompatibleEmbeddings:
     def __init__(self, base_url: str, api_key: str, model: str, dim: int):
         self.model = model
@@ -22,16 +27,21 @@ class OpenAICompatibleEmbeddings:
         self._headers = {"Authorization": f"Bearer {api_key}"}
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        return await with_retry(lambda: self._embed_once(texts), _RETRY)
+
+    async def _embed_once(self, texts: list[str]) -> list[list[float]]:
         try:
-            async with httpx.AsyncClient(timeout=60) as client:
+            async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.post(
                     self._url, json={"model": self.model, "input": texts}, headers=self._headers
                 )
                 response.raise_for_status()
             data = sorted(response.json()["data"], key=lambda d: d["index"])
             vectors = [d["embedding"] for d in data]
-        except (httpx.HTTPError, KeyError, ValueError) as exc:
-            raise ProviderError(f"Embedding request failed: {type(exc).__name__}") from exc
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            transient = isinstance(exc, httpx.TransportError) or (code is not None and (code == 429 or code >= 500))
+            raise ProviderError(f"Embedding request failed: {type(exc).__name__}", retryable=transient) from exc
         if len(vectors) != len(texts) or any(len(v) != self._dim for v in vectors):
             raise ProviderError(f"Provider did not return {len(texts)} vectors of dimension {self._dim}")
         return vectors

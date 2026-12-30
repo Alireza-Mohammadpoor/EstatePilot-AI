@@ -46,3 +46,7 @@ Generic list routes also accept resource filters such as `status` or `stage` as 
 - `POST` `/api/v1/integrations/telegram/webhook`
 - `POST` `/api/v1/integrations/n8n/reminders/dispatch`
 - `GET` `/health`
+
+## Knowledge documents (added in Phase 1)
+- `POST` `/api/v1/knowledge/documents/upload` (multipart: file, title, source_type, visibility, property_id)
+- `PATCH DELETE` `/api/v1/knowledge/documents/{document_id}`

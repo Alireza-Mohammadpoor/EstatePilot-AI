@@ -1,128 +1,239 @@
 # EstatePilot AI
 
-Internal real estate management and AI-assisted operations platform for **one** agency in Iran (sale and rental).
-Not multi-tenant. Persian-first, RTL.
+**An AI-powered real estate operations platform for a single real estate agency.**
 
-**Stack:** Next.js 15, TypeScript, Tailwind | FastAPI, SQLAlchemy 2, Alembic | PostgreSQL 16 + PostGIS + pgvector |
-LangGraph | aiogram | n8n
+EstatePilot AI combines property management, customer relationship management (CRM), property matching, and AI-assisted workflows in a Persian-first, RTL interface.
 
-This is a **foundation**, not a finished product. Read `IMPLEMENTATION_STATUS.md` first.
+> **Project status:** Active development. Backend automated tests and frontend validation have passed. External integrations still require end-to-end verification.
 
-## Windows 10/11 setup (PowerShell + Docker Desktop)
+## Overview
 
-### 1. Requirements
-- Docker Desktop, running, with **Linux containers** (the WSL 2 engine).
-- An x86-64 PC (the PostGIS image is built for amd64 only).
-- Internet access to Docker Hub, apt.postgresql.org, PyPI and npm for the first build. From Iran this may
-  need a mirror or VPN.
+EstatePilot AI is designed for one real estate office, not as a multi-tenant SaaS platform.
 
-```powershell
-docker version
-docker compose version
-```
+The goal is to help the agency manage its properties, customer relationships, requirements, and daily operations through a unified platform with AI-assisted capabilities.
 
-Run all commands below from the project folder (the one with `docker-compose.yml`).
+## Technology Stack
 
-### 2. Configure `.env`
-If you do not have one yet: `Copy-Item .env.example .env`. Edit it with `notepad .env` and keep it UTF-8.
-
-| Variable | Rule |
+| Layer | Technologies |
 |---|---|
-| `POSTGRES_PASSWORD` | required; letters, digits and `. _ ~ -` only |
-| `SECRET_KEY` | required; 32+ characters |
-| `FIRST_ADMIN_EMAIL` | your login; not a `.local`, `.test` or `localhost` address |
-| `FIRST_ADMIN_PASSWORD` | 10+ characters, at most 72 bytes; avoid `$` |
+| Frontend | Next.js 15, React, TypeScript |
+| UI | Tailwind CSS, RTL / Persian localization |
+| Backend | Python, FastAPI |
+| Database | PostgreSQL, SQLAlchemy 2 |
+| Migrations | Alembic |
+| Geospatial data | PostGIS |
+| Vector search | pgvector |
+| AI architecture | LangGraph, custom Agent Core |
+| Messaging | Telegram Bot API, aiogram |
+| Automation | n8n |
+| Infrastructure | Docker Compose |
 
-Generate a random value (run once per secret and paste the result into `.env`):
+## Core Capabilities
 
-```powershell
-$bytes = New-Object byte[] 32
-[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
--join ($bytes | ForEach-Object { $_.ToString('x2') })
+### Property Management
+- Property records and structured property information.
+- Sale and rental workflows.
+- Property matching based on customer requirements.
+- Database-backed property search.
+
+### CRM
+- Customer records and relationship management.
+- Customer requirements and property preferences.
+- Ownership-aware CRM access controls.
+- Customer profiles and dashboard views.
+
+### AI-Assisted Operations
+- LLM integration through an OpenAI-compatible provider.
+- Agent-oriented architecture.
+- Retrieval-Augmented Generation (RAG) foundations.
+- Property search using structured database queries.
+- AI-assisted customer conversations.
+
+### Telegram Integration
+- Telegram bot integration using aiogram.
+- Customer and staff interaction workflows.
+- Conversation handling and update deduplication.
+- Staff escalation and response workflows.
+
+### Automation Architecture
+- n8n integration through an optional Docker Compose profile.
+- Agent Core package for reusable agent execution, tools, guardrails, and reliability mechanisms.
+
+## Architecture
+
+```text
+                 Next.js Frontend
+                        |
+                        v
+                   FastAPI API
+                        |
+          +-------------+-------------+
+          |             |             |
+          v             v             v
+         CRM        Properties      Assistant
+          |             |             |
+          +-------------+-------------+
+                        |
+                        v
+                   PostgreSQL
+                 /      |       \
+             PostGIS  pgvector  Alembic
+
+       Telegram Bot <--> Assistant
+                           |
+                           v
+                      LLM Provider
+
+                  n8n Automation
 ```
 
-Check the file (values are never printed):
+See `docs/architecture/overview.md` and `docs/ai/agents-and-rag.md` for further details.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\check-env.ps1
+## Project Structure
+
+```text
+estatepilot-ai/
+├── backend/
+│   ├── app/
+│   │   ├── integrations/
+│   │   ├── modules/
+│   │   ├── rag/
+│   │   └── ...
+│   ├── migrations/
+│   ├── packages/
+│   │   └── agent-core/
+│   ├── scripts/
+│   └── tests/
+├── frontend/
+│   └── src/
+├── docs/
+├── docker-compose.yml
+└── README.md
 ```
 
-### 3. Build and start
+## Getting Started
+
+### Requirements
+
+- Docker Desktop with the WSL 2 backend.
+- Git.
+- Internet access for downloading dependencies and container images.
+
+### 1. Clone the repository
+
+```bash
+git clone <REPOSITORY_URL>
+cd estatepilot-ai
+```
+
+### 2. Configure environment variables
+
 ```powershell
+Copy-Item .env.example .env
+```
+
+Edit `.env` and configure the required database credentials, application secrets, and administrator credentials.
+
+For AI and Telegram features, configure the corresponding provider and bot settings.
+
+**Never commit your actual `.env` file or API credentials.**
+
+### 3. Start the application
+
+```bash
 docker compose config --quiet
 docker compose up -d --build
 docker compose ps
 ```
-Wait until `db`, `backend` and `frontend` show **healthy**. Database migrations run automatically when the
-backend starts.
 
-### 4. Create roles and the first administrator
-```powershell
+Wait for the required services to start.
+
+If the backend is not running, inspect its logs:
+
+```bash
+docker compose logs --tail=100 backend
+```
+
+### 4. Initialize the database and administrator
+
+Database migrations run automatically when the backend container starts.
+
+After the backend is running, create the default roles and the first administrator:
+
+```bash
 docker compose exec backend python -m scripts.seed
 ```
-If you edit `.env` later, run `docker compose up -d` again so containers receive the new values.
 
-### 5. Open
-- App: http://localhost:3000
-- API docs: http://localhost:8000/docs
-- Health: `Invoke-RestMethod http://localhost:8000/health`
+Before running this command, configure both `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` in `.env`.
 
-The web UI has no create/edit forms yet. To add records, open the API docs, call `POST /api/v1/auth/login`,
-then press **Authorize** and paste the `access_token`.
+The seed script is idempotent: it creates default roles and creates the first administrator only when the required credentials are configured and no user already exists.
 
-Ports are published on `127.0.0.1` only, so other computers on your network cannot connect. This setup runs
-development servers and is not meant to be shared.
+### 5. Access the application
 
-## Optional services
+- Frontend: `http://localhost:3000`
+- Backend API documentation: `http://localhost:8000/docs`
+- Backend health endpoint: `http://localhost:8000/health`
 
-```powershell
-# Telegram long polling: set TELEGRAM_BOT_TOKEN first. No public URL or webhook needed.
+## Optional Services
+
+### Telegram Bot
+
+Configure `TELEGRAM_BOT_TOKEN` and the required assistant settings, then start:
+
+```bash
 docker compose --profile telegram-polling up -d --build
-docker compose --profile telegram-polling logs -f telegram-polling
+```
 
-# n8n at http://localhost:5678 (inside workflows the API is http://backend:8000)
+### n8n
+
+```bash
 docker compose --profile automation up -d
 ```
 
-## Everyday commands
+Access n8n at `http://localhost:5678`.
 
-```powershell
-docker compose logs -f backend                 # Ctrl+C stops following
-docker compose restart backend
-docker compose up -d --build -V                # after changing requirements or package.json
-docker compose --profile telegram-polling --profile automation down   # stop; data is kept
-docker volume prune                            # remove unused anonymous volumes left by "down"
-docker compose down -v                         # DELETES the database, media and n8n data
-```
+## Testing and Validation
 
-`docker volume prune` affects unused anonymous volumes of **all** your Docker projects.
+The following validation results have been recorded during development:
 
-### Backup
-Do not redirect a dump with `>` in PowerShell; it corrupts binary files. Use (with your user and database names):
-
-```powershell
-docker compose exec db pg_dump -U estatepilot -Fc -f /tmp/estatepilot.dump estatepilot
-docker compose cp db:/tmp/estatepilot.dump .\estatepilot.dump
-```
-
-### Tests inside Docker
-```powershell
-docker compose exec db sh -c 'createdb -U $POSTGRES_USER ${POSTGRES_DB}_test'
-docker compose exec backend sh -c 'pip install -q -r requirements-dev.txt -c constraints.txt && TEST_DATABASE_URL=${DATABASE_URL}_test python -m pytest -q'
-```
-Integration tests **erase** the test database.
-
-## Troubleshooting
-
-| Symptom | Fix |
+| Check | Result |
 |---|---|
-| `port is already allocated` / access forbidden | Change `DB_PORT`, `BACKEND_PORT`, `FRONTEND_PORT` or `N8N_PORT` in `.env` |
-| `password authentication failed` | The database volume was created with other credentials. Restore them, or `docker compose down -v` (deletes data) |
-| Database build fails at `apt-get update` | Check network access; see `docs/development/infrastructure-audit.md` |
-| Polling exits with `Set TELEGRAM_BOT_TOKEN first` | Add the token to `.env`, then start the profile again |
-| Polling logs a network error | `api.telegram.org` is unreachable from your network |
-| Login fails after seeding | Check the email rules above and re-run the seed |
+| Backend automated tests | 256 passed |
+| Frontend TypeScript typecheck | Passed |
+| Frontend lint | Passed |
+| Frontend production build | Passed |
+| Docker Compose configuration | Passed |
 
-## More documentation
-`docs/development/setup.md` (without Docker), `docs/development/infrastructure-audit.md`,
-`docs/architecture/overview.md`, `docs/integrations/`, `PROJECT_MANIFEST.md`.
+The backend test run reported three Starlette deprecation warnings.
+
+These results describe automated validation. They do not, by themselves, establish production readiness or successful end-to-end operation of external services.
+
+## Documentation
+
+Additional technical documentation:
+
+- `docs/architecture/overview.md`
+- `docs/ai/agents-and-rag.md`
+- `docs/api/endpoints.md`
+- `docs/database/schema.md`
+- `docs/integrations/telegram.md`
+- `docs/integrations/n8n.md`
+- `docs/security/crm-authorization.md`
+- `docs/development/setup.md`
+
+## Security
+
+- Environment-specific secrets must remain outside version control.
+- CRM authorization and ownership rules are enforced by the backend.
+- Database access should use parameterized queries.
+- Production deployments require environment-specific security configuration and operational review.
+
+## Development Status
+
+EstatePilot AI is under active development. Its architecture and implementation are evolving as the CRM, AI assistant, property search, and integrations are brought together.
+
+External LLM availability, Telegram connectivity, and complete end-to-end workflows should be verified in the target deployment environment before production use.
+
+## License
+
+License information will be added when the repository's distribution terms are finalized.

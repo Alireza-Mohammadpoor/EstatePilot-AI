@@ -7,7 +7,20 @@ class ProviderNotConfigured(AgentCoreError, RuntimeError):
 
 
 class ProviderError(AgentCoreError, RuntimeError):
-    pass
+    """A failed provider call. `retryable` says whether repeating the same request may succeed."""
+
+    def __init__(self, message: str = "", *, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
+
+
+class ProviderTimeoutError(ProviderError):
+    def __init__(self, message: str = "Provider request timed out", *, retryable: bool = True):
+        super().__init__(message, retryable=retryable)
+
+
+class RunTimeoutError(AgentCoreError, TimeoutError):
+    """A whole agent run exceeded its deadline."""
 
 
 class ToolError(AgentCoreError):

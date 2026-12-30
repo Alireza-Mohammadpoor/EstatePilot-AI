@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.config import get_settings
-from app.core.enums import DocumentSourceType, IndexStatus, enum_type
+from app.core.enums import DocumentSourceType, IndexStatus, Visibility, enum_type
 from app.db.base import Base, TimestampMixin, UUIDPKMixin
 
 
@@ -22,6 +22,9 @@ class KnowledgeDocument(UUIDPKMixin, TimestampMixin, Base):
         enum_type(IndexStatus), default=IndexStatus.PENDING, server_default="pending"
     )
     error: Mapped[str | None] = mapped_column(Text)
+    visibility: Mapped[Visibility] = mapped_column(
+        enum_type(Visibility), default=Visibility.INTERNAL, server_default="internal"
+    )
     property_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"))
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 

@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+﻿import { NextResponse, type NextRequest } from "next/server";
 import {
   ACCESS_COOKIE, BACKEND_API, REFRESH_COOKIE, clearSession, isCrossSite, setSession, type TokenPair,
 } from "@/lib/auth/session";
@@ -49,4 +49,4 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
   }
 }
 
-export { handle as GET, handle as POST, handle as PATCH, handle as DELETE };
+export { handle as GET, handle as POST, handle as PUT, handle as PATCH, handle as DELETE };

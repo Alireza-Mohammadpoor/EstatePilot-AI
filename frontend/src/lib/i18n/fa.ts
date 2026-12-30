@@ -28,6 +28,9 @@ export const fa = {
     pending: "در انتظار نمایه‌سازی", indexed: "نمایه شده", failed: "ناموفق",
     note: "یادداشت", call: "تماس", message: "پیام", meeting: "جلسه", viewing: "بازدید", email: "ایمیل",
     status_change: "تغییر وضعیت", ai_summary: "خلاصه هوشمند", system: "سیستم",
+    in_app: "داخل سامانه",
+    active: "فعال",
+    inactive: "غیرفعال",
   } as Record<string, string>,
 };
 

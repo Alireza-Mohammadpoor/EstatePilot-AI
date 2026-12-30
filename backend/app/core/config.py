@@ -1,9 +1,9 @@
-"""Environment-based configuration. No secrets or provider keys are hardcoded."""
+﻿"""Environment-based configuration. No secrets or provider keys are hardcoded."""
 
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -37,12 +37,18 @@ class Settings(BaseSettings):
     embedding_api_key: SecretStr | None = None
     embedding_model: str | None = None
     embedding_dim: int = 1536
+    llm_timeout_seconds: float = Field(default=60, gt=0, le=600)  # one attempt
+    llm_max_attempts: int = Field(default=2, ge=1, le=5)
+    rag_min_similarity: float = Field(default=0.0, ge=0, le=1)
+    # Send knowledge-agent runs that retrieved nothing to a person.
+    rag_require_context: bool = False
 
     # Telegram
     telegram_bot_token: SecretStr | None = None
     telegram_webhook_secret: SecretStr | None = None
     telegram_webhook_url: str | None = None
     telegram_staff_chat_id: int | None = None
+    manager_telegram_id: int | None = Field(default=None, gt=0)
 
     # n8n
     n8n_base_url: str | None = None
@@ -68,7 +74,7 @@ class Settings(BaseSettings):
         "llm_base_url", "llm_model", "embedding_base_url", "embedding_model",
         "telegram_webhook_url", "n8n_base_url", "first_admin_email",
         "llm_api_key", "embedding_api_key", "telegram_bot_token", "telegram_webhook_secret",
-        "n8n_webhook_secret", "n8n_inbound_token", "first_admin_password", "telegram_staff_chat_id",
+        "n8n_webhook_secret", "n8n_inbound_token", "first_admin_password", "telegram_staff_chat_id", "manager_telegram_id",
         mode="before",
     )
     @classmethod

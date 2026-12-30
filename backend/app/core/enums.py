@@ -223,6 +223,11 @@ class DocumentSourceType(StrEnum):
     OTHER = "other"
 
 
+class Visibility(StrEnum):
+    INTERNAL = "internal"  # staff only
+    PUBLIC = "public"  # may be used in answers to customers
+
+
 class IndexStatus(StrEnum):
     PENDING = "pending"
     INDEXED = "indexed"

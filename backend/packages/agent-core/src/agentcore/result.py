@@ -25,6 +25,8 @@ class AgentResult:
     confidence: float
     model: str | None
     answer: str | None = None  # None unless the answer may be shown
+    # The parsed reply. It is also set on NEEDS_HUMAN results, where output.answer is the
+    # unapproved draft: check needs_human before showing anything from it.
     output: AgentOutput | None = None
     escalation: Escalation | None = None
     tokens_in: int | None = None
@@ -37,4 +39,4 @@ class AgentResult:
 
     @property
     def draft_answer(self) -> str:
-        return self.escalation.draft_answer if self.escalation else self.answer
+        return self.escalation.draft_answer if self.escalation else self.answer or ""

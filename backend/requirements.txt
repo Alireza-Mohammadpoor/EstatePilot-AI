@@ -16,6 +16,8 @@ alembic>=1.13,<2.0
 geoalchemy2>=0.15,<1.0
 shapely>=2.0,<3.0
 pgvector>=0.3,<1.0
+# Knowledge file uploads (PDF text extraction; BSD licence, runs locally)
+pypdf>=7.3.1,<8
 # Telegram
 aiogram>=3.13,<4.0
 # AI orchestration (local package; brings the LLM adapter)

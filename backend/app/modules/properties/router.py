@@ -6,6 +6,7 @@ from geoalchemy2 import Geography
 from geoalchemy2.elements import WKTElement
 from sqlalchemy import cast, func, select
 
+from app.api.access import authorize_links
 from app.api.crud import audit, flush_or_409, paginate
 from app.api.deps import SessionDep, require_permission
 from app.core.enums import ListingType, PropertyStatus, PropertyType
@@ -24,8 +25,8 @@ def point(p: GeoPoint | dict | None) -> WKTElement | None:
     return WKTElement(f"POINT({p.longitude} {p.latitude})", srid=4326)
 
 
-async def _get(session, property_id: uuid.UUID) -> Property:
-    obj = await session.get(Property, property_id)
+async def _get(session, property_id: uuid.UUID, *, lock: bool = False) -> Property:
+    obj = await session.get(Property, property_id, with_for_update=True if lock else None)
     if obj is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     return obj
@@ -82,6 +83,7 @@ async def create_property(
     data["location"] = point(data["location"])
     if not user.has_permission("properties:read_all") or data["assigned_agent_id"] is None:
         data["assigned_agent_id"] = user.id
+    await authorize_links(session, user, {"owner_client_id": data["owner_client_id"]})
     obj = Property(**data)
     session.add(obj)
     await flush_or_409(session)
@@ -102,9 +104,16 @@ async def update_property(
     property_id: uuid.UUID, payload: PropertyUpdate, session: SessionDep,
     user: User = Depends(require_permission("properties:write")),
 ):
-    obj = await _get(session, property_id)
+    obj = await _get(session, property_id, lock=True)
     _check_can_edit(obj, user)
     data = payload.model_dump(exclude_unset=True)
+    if not user.has_permission("properties:read_all"):
+        data.pop("assigned_agent_id", None)  # reassignment requires read_all
+    if data.get("owner_client_id", obj.owner_client_id) != obj.owner_client_id:
+        await authorize_links(
+            session, user, {"owner_client_id": obj.owner_client_id}, check_consistency=False
+        )
+        await authorize_links(session, user, {"owner_client_id": data["owner_client_id"]})
     if "location" in data:
         data["location"] = point(data["location"])
     for key, value in data.items():

@@ -37,7 +37,7 @@ async def _reset() -> dict[str, str]:
     tokens = {}
     async with get_session_factory()() as session:
         roles = {n: Role(name=n, permissions=p) for n, p in DEFAULT_ROLE_PERMISSIONS.items()}
-        for key, role in (("manager", "manager"), ("a1", "agent"), ("a2", "agent")):
+        for key, role in (("manager", "manager"), ("admin", "admin"), ("assistant", "assistant"), ("a1", "agent"), ("a2", "agent")):
             user = User(email=f"{key}@example.test", full_name=key,
                         hashed_password=hash_password("unused-test-password"), roles=[roles[role]])
             session.add(user)

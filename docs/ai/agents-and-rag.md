@@ -26,3 +26,20 @@ argument model with `extra="forbid"`. Never add a tool that accepts SQL.
 Text is normalized (Arabic/Persian letter forms), split at sentence boundaries, embedded and stored with the
 model name. Retrieval only compares vectors produced by the current model. Documents saved while no
 provider is configured stay `pending`; call `POST /api/v1/knowledge/documents/{id}/reindex` later.
+
+## Access control
+Documents are `internal` (default) or `public`. Only `public` documents reach customer-facing agents, and a
+property-linked document only while that property is `available`. `manager_assistant` run by a user with
+`knowledge:read` sees everything. The `search_knowledge` tool is customer-safe unless server code widens it
+with `app.rag.context.knowledge_audience`. `retrieve()` itself defaults to STAFF: pass
+`audience=Audience.CUSTOMER` if you call it directly for a customer. CRM tables are never indexed.
+
+## Files and reindexing
+Upload `.txt`, `.md`, `.docx` or `.pdf` (5 MB, 200,000 characters). Scanned PDFs need OCR, which is not
+included, and Persian PDF text can come out in the wrong order, so check it or prefer `.docx`.
+After changing `EMBEDDING_MODEL` run `python -m scripts.reindex_knowledge --all`.
+
+## Reliability
+The LLM is retried on timeouts, connection errors, 408, 429 and 5xx (`LLM_MAX_ATTEMPTS`,
+`LLM_TIMEOUT_SECONDS`). Run responses list `sources`: the documents given to the model, not proof that the
+answer used them.
